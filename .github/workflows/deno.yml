@@ -25,10 +25,10 @@ jobs:
       - name: Generar debug.keystore temporal
         run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Inyectar google-services.json y local.properties
+      - name: Inyectar google-services.json y .env
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          DOT_ENV: ${{ secrets.DOT_ENV }}
         run: |
           python3 -c '
           import os, json
@@ -37,10 +37,10 @@ jobs:
               json.loads(gs)
               with open("app/google-services.json", "w") as f:
                   f.write(gs)
-          lp = os.environ.get("LOCAL_PROPERTIES", "").strip()
-          if lp:
-              with open("local.properties", "w") as f:
-                  f.write(lp)
+          env_data = os.environ.get("DOT_ENV", "").strip()
+          if env_data:
+              with open(".env", "w") as f:
+                  f.write(env_data)
           '
 
       - name: Compilar APK de prueba (Debug)
