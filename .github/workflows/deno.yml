@@ -25,6 +25,18 @@ jobs:
       - name: Generar debug.keystore temporal
         run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
 
+      - name: Inyectar google-services.json y local.properties
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf "%s" "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          fi
+          if [ -n "$LOCAL_PROPERTIES" ]; then
+            printf "%s" "$LOCAL_PROPERTIES" > local.properties
+          fi
+
       - name: Compilar APK de prueba (Debug)
         run: ./gradlew assembleDebug
 
