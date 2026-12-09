@@ -30,12 +30,18 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf "%s" "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          fi
-          if [ -n "$LOCAL_PROPERTIES" ]; then
-            printf "%s" "$LOCAL_PROPERTIES" > local.properties
-          fi
+          python3 -c '
+          import os, json
+          gs = os.environ.get("GOOGLE_SERVICES_JSON", "").strip()
+          if gs:
+              json.loads(gs)
+              with open("app/google-services.json", "w") as f:
+                  f.write(gs)
+          lp = os.environ.get("LOCAL_PROPERTIES", "").strip()
+          if lp:
+              with open("local.properties", "w") as f:
+                  f.write(lp)
+          '
 
       - name: Compilar APK de prueba (Debug)
         run: ./gradlew assembleDebug
