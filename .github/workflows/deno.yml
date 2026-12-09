@@ -22,6 +22,7 @@ jobs:
       - name: Dar permisos a Gradle
         run: chmod +x gradlew
 
+       Generar debug.keystore temporal
       - name: Compilar APK de prueba (Debug)
         run: ./gradlew assembleDebug
 
