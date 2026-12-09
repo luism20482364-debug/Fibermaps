@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "FiberProject": {
+      "title": "FiberProject",
+      "description": "FTTH network mapping project owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Project title (1-80 chars)." },
+        "city": { "type": "string", "description": "City or sector name (0-80 chars)." },
+        "description": { "type": "string", "description": "Project description (0-300 chars)." },
+        "centerLat": { "type": "number", "description": "Map center latitude (-90 to 90)." },
+        "centerLng": { "type": "number", "description": "Map center longitude (-180 to 180)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "city", "description", "centerLat", "centerLng", "createdAt", "updatedAt"]
+    },
+    "FiberNode": {
+      "title": "FiberNode",
+      "description": "Optical network element on the map (OLT, Pole, CTO/NAP, CEO/Splice Box, or Client ONT).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "projectId": { "type": "string", "description": "Parent FiberProject document ID." },
+        "code": { "type": "string", "description": "Short technical code e.g. CTO-01 (1-32 chars)." },
+        "name": { "type": "string", "description": "Display name (1-80 chars)." },
+        "nodeType": { "type": "string", "enum": ["OLT", "POSTE", "CTO", "CEO", "CLIENT"], "description": "Element type." },
+        "status": { "type": "string", "enum": ["ACTIVE", "PLANNED", "MAINTENANCE", "FAULT"], "description": "Operational status." },
+        "lat": { "type": "number", "description": "Latitude (-90 to 90)." },
+        "lng": { "type": "number", "description": "Longitude (-180 to 180)." },
+        "totalPorts": { "type": "integer", "description": "Total optical ports (0-256)." },
+        "usedPorts": { "type": "integer", "description": "Occupied optical ports (0-256)." },
+        "splitterRatio": { "type": "string", "description": "Splitter ratio label e.g. 1:8, 1:16, NONE (0-16 chars)." },
+        "powerDbm": { "type": "number", "description": "TX or RX optical power in dBm (-60 to 30)." },
+        "parentNodeId": { "type": "string", "description": "Optional upstream node ID (0-128 chars)." },
+        "notes": { "type": "string", "description": "Optional technician notes (0-500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "projectId", "code", "name", "nodeType", "status", "lat", "lng", "totalPorts", "usedPorts", "splitterRatio", "powerDbm", "createdAt", "updatedAt"]
+    },
+    "FiberCable": {
+      "title": "FiberCable",
+      "description": "Fiber optic cable span connecting two nodes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "projectId": { "type": "string", "description": "Parent FiberProject document ID." },
+        "code": { "type": "string", "description": "Cable code e.g. CAB-24F-01 (1-32 chars)." },
+        "name": { "type": "string", "description": "Display name (1-80 chars)." },
+        "cableType": { "type": "string", "enum": ["BACKBONE", "FEEDER", "DISTRIBUTION", "DROP"], "description": "Cable tier." },
+        "status": { "type": "string", "enum": ["ACTIVE", "PLANNED", "MAINTENANCE", "FAULT"], "description": "Operational status." },
+        "fromNodeId": { "type": "string", "description": "Origin node ID (1-128 chars)." },
+        "toNodeId": { "type": "string", "description": "Destination node ID (1-128 chars)." },
+        "fiberCount": { "type": "integer", "description": "Number of optical strands (1-576)." },
+        "lengthMeters": { "type": "number", "description": "Span length in meters (0-100000)." },
+        "reserveMeters": { "type": "number", "description": "Technical slack reserve in meters (0-2000)." },
+        "attenuationDbPerKm": { "type": "number", "description": "Attenuation coefficient dB/km (0-10)." },
+        "notes": { "type": "string", "description": "Optional notes (0-500 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "projectId", "code", "name", "cableType", "status", "fromNodeId", "toNodeId", "fiberCount", "lengthMeters", "reserveMeters", "attenuationDbPerKm", "createdAt", "updatedAt"]
+    },
+    "FiberSplice": {
+      "title": "FiberSplice",
+      "description": "Optical splice or splitter connection inside a CTO or CEO enclosure following TIA-598 color codes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "projectId": { "type": "string", "description": "Parent FiberProject document ID." },
+        "enclosureNodeId": { "type": "string", "description": "CTO or CEO node ID (1-128 chars)." },
+        "inCableName": { "type": "string", "description": "Incoming cable label (1-80 chars)." },
+        "inStrand": { "type": "integer", "description": "Incoming fiber strand index (1-144)." },
+        "outCableName": { "type": "string", "description": "Outgoing cable or port label (1-80 chars)." },
+        "outStrand": { "type": "integer", "description": "Outgoing fiber strand or port index (1-144)." },
+        "spliceType": { "type": "string", "enum": ["FUSION", "CONNECTOR", "SPLITTER_1_8", "SPLITTER_1_16"], "description": "Optical connection type." },
+        "lossDb": { "type": "number", "description": "Insertion loss in dB (0-30)." },
+        "notes": { "type": "string", "description": "Optional notes (0-300 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "projectId", "enclosureNodeId", "inCableName", "inStrand", "outCableName", "outStrand", "spliceType", "lossDb", "createdAt", "updatedAt"]
+    },
+    "FieldTicket": {
+      "title": "FieldTicket",
+      "description": "Field maintenance ticket or optical fault report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "projectId": { "type": "string", "description": "Parent FiberProject document ID." },
+        "title": { "type": "string", "description": "Ticket title (1-100 chars)." },
+        "category": { "type": "string", "enum": ["FIBER_CUT", "HIGH_ATTENUATION", "DAMAGED_BOX", "NEW_INSTALL", "MAINTENANCE"], "description": "Ticket category." },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"], "description": "Urgency level." },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"], "description": "Workflow status (RESOLVED is terminal)." },
+        "nodeCode": { "type": "string", "description": "Optional related node code (0-32 chars)." },
+        "description": { "type": "string", "description": "Ticket description (0-1000 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "projectId", "title", "category", "priority", "status", "description", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/FiberProject" },
+      "description": "User-owned FTTH mapping projects."
+    },
+    "/users/{userId}/nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/FiberNode" },
+      "description": "User-owned network nodes across projects."
+    },
+    "/users/{userId}/cables/{cableId}": {
+      "schema": { "$ref": "#/entities/FiberCable" },
+      "description": "User-owned optical cable spans across projects."
+    },
+    "/users/{userId}/splices/{spliceId}": {
+      "schema": { "$ref": "#/entities/FiberSplice" },
+      "description": "User-owned optical splices inside CTO/CEO enclosures."
+    },
+    "/users/{userId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/FieldTicket" },
+      "description": "User-owned field fault and maintenance tickets."
+    }
+  }
+}

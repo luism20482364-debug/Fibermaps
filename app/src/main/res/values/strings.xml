@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Fibermaps</string>
+    <string name="app_tagline">Ingeniería FTTH y Mapeo Óptico en Tiempo Real</string>
+    <string name="sign_in_with_google">Continuar con Google</string>
+    <string name="sign_out">Cerrar sesión</string>
+    <string name="tab_map">Mapa</string>
+    <string name="tab_network">Red</string>
+    <string name="tab_ai">IA Gemini</string>
+    <string name="tab_sync">Sincro</string>
+    <string name="status_online">En línea</string>
+    <string name="status_offline_manual">Offline manual</string>
+    <string name="status_offline_network">Sin conexión</string>
+    <string name="status_syncing">Sincronizando…</string>
+    <string name="cd_app_logo">Logotipo de Fibermaps</string>
+    <string name="cd_hero_map">Visualización de red de fibra óptica</string>
+</resources>

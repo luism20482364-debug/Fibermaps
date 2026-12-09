@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidLat(v) {
+      return v is number && v >= -90 && v <= 90;
+    }
+
+    function isValidLng(v) {
+      return v is number && v >= -180 && v <= 180;
+    }
+
+    function isValidStatus(s) {
+      return s in ['ACTIVE', 'PLANNED', 'MAINTENANCE', 'FAULT'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidFiberProject(data) {
+      return data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.city is string && data.city.size() <= 80 &&
+             data.description is string && data.description.size() <= 300 &&
+             isValidLat(data.centerLat) &&
+             isValidLng(data.centerLng) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFiberNode(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.projectId) &&
+             data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.nodeType in ['OLT', 'POSTE', 'CTO', 'CEO', 'CLIENT'] &&
+             isValidStatus(data.status) &&
+             isValidLat(data.lat) &&
+             isValidLng(data.lng) &&
+             data.totalPorts is int && data.totalPorts >= 0 && data.totalPorts <= 256 &&
+             data.usedPorts is int && data.usedPorts >= 0 && data.usedPorts <= 256 &&
+             data.usedPorts <= data.totalPorts &&
+             data.splitterRatio is string && data.splitterRatio.size() <= 16 &&
+             data.powerDbm is number && data.powerDbm >= -60 && data.powerDbm <= 30 &&
+             (!('parentNodeId' in data) || (data.parentNodeId is string && data.parentNodeId.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFiberCable(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.projectId) &&
+             data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.cableType in ['BACKBONE', 'FEEDER', 'DISTRIBUTION', 'DROP'] &&
+             isValidStatus(data.status) &&
+             isValidId(data.fromNodeId) &&
+             isValidId(data.toNodeId) &&
+             data.fromNodeId != data.toNodeId &&
+             data.fiberCount is int && data.fiberCount >= 1 && data.fiberCount <= 576 &&
+             data.lengthMeters is number && data.lengthMeters >= 0 && data.lengthMeters <= 100000 &&
+             data.reserveMeters is number && data.reserveMeters >= 0 && data.reserveMeters <= 2000 &&
+             data.attenuationDbPerKm is number && data.attenuationDbPerKm >= 0 && data.attenuationDbPerKm <= 10 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFiberSplice(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.projectId) &&
+             isValidId(data.enclosureNodeId) &&
+             data.inCableName is string && data.inCableName.size() >= 1 && data.inCableName.size() <= 80 &&
+             data.inStrand is int && data.inStrand >= 1 && data.inStrand <= 144 &&
+             data.outCableName is string && data.outCableName.size() >= 1 && data.outCableName.size() <= 80 &&
+             data.outStrand is int && data.outStrand >= 1 && data.outStrand <= 144 &&
+             data.spliceType in ['FUSION', 'CONNECTOR', 'SPLITTER_1_8', 'SPLITTER_1_16'] &&
+             data.lossDb is number && data.lossDb >= 0 && data.lossDb <= 30 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFieldTicket(data) {
+      return data.userId == request.auth.uid &&
+             isValidId(data.projectId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category in ['FIBER_CUT', 'HIGH_ATTENUATION', 'DAMAGED_BOX', 'NEW_INSTALL', 'MAINTENANCE'] &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             (!('nodeCode' in data) || (data.nodeCode is string && data.nodeCode.size() <= 32)) &&
+             data.description is string && data.description.size() <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User-Scoped Collections ---
+    match /users/{userId} {
+
+      // 1. FTTH Projects
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'city', 'description', 'centerLat', 'centerLng', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'city', 'description', 'centerLat', 'centerLng', 'createdAt', 'updatedAt']) &&
+                         isValidFiberProject(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         isValidFiberProject(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'description', 'centerLat', 'centerLng', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      // 2. Network Nodes (OLT, POSTE, CTO, CEO, CLIENT)
+      match /nodes/{nodeId} {
+        allow get: if isOwner(userId) && isValidId(nodeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(nodeId) &&
+                         incoming().keys().hasAll(['userId', 'projectId', 'code', 'name', 'nodeType', 'status', 'lat', 'lng', 'totalPorts', 'usedPorts', 'splitterRatio', 'powerDbm', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'projectId', 'code', 'name', 'nodeType', 'status', 'lat', 'lng', 'totalPorts', 'usedPorts', 'splitterRatio', 'powerDbm', 'parentNodeId', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidFiberNode(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(nodeId) &&
+                         isValidFiberNode(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Edit node metadata/status
+                           incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'nodeType', 'status', 'totalPorts', 'usedPorts', 'splitterRatio', 'powerDbm', 'parentNodeId', 'notes', 'updatedAt']) ||
+                           // Action: Reposition node on map
+                           incoming().diff(existing()).affectedKeys().hasOnly(['lat', 'lng', 'updatedAt']) ||
+                           // Action: Update port occupancy
+                           incoming().diff(existing()).affectedKeys().hasOnly(['usedPorts', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(nodeId);
+      }
+
+      // 3. Fiber Cables
+      match /cables/{cableId} {
+        allow get: if isOwner(userId) && isValidId(cableId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(cableId) &&
+                         incoming().keys().hasAll(['userId', 'projectId', 'code', 'name', 'cableType', 'status', 'fromNodeId', 'toNodeId', 'fiberCount', 'lengthMeters', 'reserveMeters', 'attenuationDbPerKm', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'projectId', 'code', 'name', 'cableType', 'status', 'fromNodeId', 'toNodeId', 'fiberCount', 'lengthMeters', 'reserveMeters', 'attenuationDbPerKm', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidFiberCable(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(cableId) &&
+                         isValidFiberCable(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'cableType', 'status', 'fiberCount', 'lengthMeters', 'reserveMeters', 'attenuationDbPerKm', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(cableId);
+      }
+
+      // 4. Optical Splices & Splitters (TIA-598)
+      match /splices/{spliceId} {
+        allow get: if isOwner(userId) && isValidId(spliceId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(spliceId) &&
+                         incoming().keys().hasAll(['userId', 'projectId', 'enclosureNodeId', 'inCableName', 'inStrand', 'outCableName', 'outStrand', 'spliceType', 'lossDb', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'projectId', 'enclosureNodeId', 'inCableName', 'inStrand', 'outCableName', 'outStrand', 'spliceType', 'lossDb', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidFiberSplice(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(spliceId) &&
+                         isValidFiberSplice(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().enclosureNodeId == existing().enclosureNodeId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['inCableName', 'inStrand', 'outCableName', 'outStrand', 'spliceType', 'lossDb', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(spliceId);
+      }
+
+      // 5. Field Maintenance Tickets (RESOLVED is terminal)
+      match /tickets/{ticketId} {
+        allow get: if isOwner(userId) && isValidId(ticketId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ticketId) &&
+                         incoming().keys().hasAll(['userId', 'projectId', 'title', 'category', 'priority', 'status', 'description', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'projectId', 'title', 'category', 'priority', 'status', 'nodeCode', 'description', 'createdAt', 'updatedAt']) &&
+                         isValidFieldTicket(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(ticketId) &&
+                         isValidFieldTicket(incoming()) &&
+                         existing().status != 'RESOLVED' &&
+                         incoming().userId == existing().userId &&
+                         incoming().projectId == existing().projectId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Advance status
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           // Action: Edit ticket details
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'priority', 'status', 'nodeCode', 'description', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(ticketId);
+      }
+    }
+  }
+}

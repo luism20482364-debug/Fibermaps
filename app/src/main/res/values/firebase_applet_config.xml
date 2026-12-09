@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-fibermap-ea5a5f89-8fdc-4cbf-bf57-710d52e7df1b</string>
+    <string name="recaptcha_site_key" translatable="false">6LcJ7EIuAAAAANrrY1ayA5jL6cSrHdeRQoGI6lbd</string>
+</resources>

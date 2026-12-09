@@ -1,0 +1,6 @@
+{
+  "name": "Fibermaps",
+  "description": "Plataforma FTTH y mapeo de redes de fibra óptica en tiempo real con modo offline, sincronización automática, empalmes, balance óptico y herramientas de IA Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
