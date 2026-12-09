@@ -23,7 +23,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Generar debug.keystore temporal
-        run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+        run: |
+          keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android
 
       - name: Inyectar google-services.json y .env
         env:
