@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">Fibermaps</string>
+    <string name="default_web_client_id" translatable="false">TU_CLIENT_ID_DE_https://googleusercontent.com</string>
     <string name="app_tagline">Ingeniería FTTH y Mapeo Óptico en Tiempo Real</string>
     <string name="sign_in_with_google">Continuar con Google</string>
     <string name="sign_out">Cerrar sesión</string>
