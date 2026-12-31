@@ -1,17 +1,18 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Login
-import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,315 +20,226 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
-import com.example.R
-import com.example.firebase.attemptAutoSignIn
-import com.example.firebase.onGoogleSignInClicked
-import com.example.ui.theme.FiberCyan
-import com.example.ui.theme.OpticalEmerald
-import com.example.ui.theme.SlateNight900
-import com.example.ui.theme.SlateNight950
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.ui.theme.CyanLaser
+import com.example.ui.theme.EmeraldOk
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.Firebase
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
+@SuppressLint("DiscouragedApi")
 @Composable
 fun AuthScreen(
-    onAuthSuccess: () -> Unit
+    firebaseAvailable: Boolean = true,
+    onAuthSuccess: () -> Unit,
+    onLocalOfflineMode: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    var isSignUp by remember { mutableStateOf(false) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    // Silent auto sign-in check on startup using GetGoogleIdOption (separate single-option request)
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = { /* User remains on visible Google Sign-In screen */ },
-            scope = scope
-        )
+    val webClientId = remember(context) {
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        if (resId != 0) context.getString(resId) else ""
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(SlateNight950)
-    ) {
-        // Full-bleed atmospheric fiber optic map hero banner
-        Image(
-            painter = painterResource(id = R.drawable.img_fiber_hero_1796779800074),
-            contentDescription = stringResource(R.string.cd_hero_map),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.56f)
-                .align(Alignment.TopCenter)
-        )
+    fun handleEmailAuth() {
+        if (!firebaseAvailable) {
+            errorMessage = "Firebase no está configurado en este APK. Usa el botón 'Entrar en Modo Local / Campo'."
+            return
+        }
+        val trimmedEmail = email.trim()
+        if (trimmedEmail.isBlank() || password.length < 6) {
+            errorMessage = "Ingresa un correo válido y una contraseña de al menos 6 caracteres."
+            return
+        }
+        isLoading = true
+        errorMessage = null
+        scope.launch {
+            try {
+                if (isSignUp) {
+                    Firebase.auth.createUserWithEmailAndPassword(trimmedEmail, password).await()
+                } else {
+                    Firebase.auth.signInWithEmailAndPassword(trimmedEmail, password).await()
+                }
+                onAuthSuccess()
+            } catch (e: Exception) {
+                errorMessage = mapFirebaseAuthError(e)
+            } finally {
+                isLoading = false
+            }
+        }
+    }
 
-        // Seamless gradient fade into deep slate background
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to SlateNight950.copy(alpha = 0.25f),
-                        0.32f to SlateNight900.copy(alpha = 0.72f),
-                        0.52f to SlateNight900.copy(alpha = 0.98f),
-                        1.0f to SlateNight950
-                    )
+    fun handleGoogleSignIn() {
+        if (!firebaseAvailable) {
+            errorMessage = "Firebase no está configurado en este APK. Usa el botón 'Entrar en Modo Local / Campo'."
+            return
+        }
+        val activity = context.findActivity()
+        if (activity == null) {
+            errorMessage = "No se pudo obtener la ventana activa para iniciar sesión."
+            return
+        }
+        if (webClientId.isBlank() || webClientId.contains("REPLACE_WITH")) {
+            errorMessage = "Falta configurar default_web_client_id en Firebase para Google Sign-In."
+            return
+        }
+        isLoading = true
+        errorMessage = null
+        scope.launch {
+            try {
+                val credentialManager = CredentialManager.create(activity)
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(webClientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+
+                val result = credentialManager.getCredential(
+                    request = request,
+                    context = activity
                 )
-        )
+                val credential = result.credential
+                if (credential is CustomCredential &&
+                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                ) {
+                    val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
+                    val firebaseCred = GoogleAuthProvider.getCredential(googleToken.idToken, null)
+                    Firebase.auth.signInWithCredential(firebaseCred).await()
+                    onAuthSuccess()
+                } else {
+                    errorMessage = "Credencial de Google no reconocida."
+                }
+            } catch (_: GetCredentialCancellationException) {
+            } catch (e: Exception) {
+                errorMessage = "Error con Google Sign-In: ${e.localizedMessage ?: "Intenta con correo."}"
+            } finally {
+                isLoading = false
+            }
+        }
+    }
 
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 20.dp)
-                .widthIn(max = 520.dp)
-                .align(Alignment.Center),
-            verticalArrangement = Arrangement.SpaceBetween,
-            horizontalAlignment = Alignment.CenterHorizontally
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            // Top badge
-            Surface(
-                shape = CircleShape,
-                color = SlateNight900.copy(alpha = 0.78f),
+            Box(
                 modifier = Modifier
-                    .border(1.dp, FiberCyan.copy(alpha = 0.45f), CircleShape)
+                    .size(72.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(CyanLaser, EmeraldOk))),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(OpticalEmerald)
-                    )
-                    Text(
-                        text = "PLATAFORMA GIS · FTTH · OSP",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = FiberCyan
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Hub,
+                    contentDescription = null,
+                    tint = Color(0xFF041016),
+                    modifier = Modifier.size(38.dp)
+                )
             }
 
-            // Center-bottom hero card
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Spacer(Modifier.height(14.dp))
+
+            Text(
+                text = "Fibermaps",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Ingeniería GIS de Planta Externa FTTH",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            Button(
+                onClick = onLocalOfflineMode,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EmeraldOk,
+                    contentColor = Color(0xFF041016)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("auth_local_mode_button"),
+                shape = RoundedCornerShape(14.dp)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_fibermaps_icon_1796779799617),
-                    contentDescription = stringResource(R.string.cd_app_logo),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .border(1.5.dp, FiberCyan.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
+                Icon(Icons.Rounded.OfflinePin, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
+                    text = "Entrar en Modo Local / Campo (Sin Cuenta)",
+                    fontWeight = FontWeight.ExtraBold
                 )
+            }
 
-                Spacer(modifier = Modifier.height(6.dp))
+            Spacer(Modifier.height(16.dp))
 
-                Text(
-                    text = stringResource(R.string.app_tagline),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer
                 )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Feature highlights grid
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AuthFeaturePill(
-                        icon = Icons.Rounded.Hub,
-                        title = "Mapa & CTOs",
-                        subtitle = "Fusiones TIA-598",
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = if (isSignUp) "Crear cuenta en la nube" else "Iniciar sesión en la nube",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
-                    AuthFeaturePill(
-                        icon = Icons.Rounded.WifiOff,
-                        title = "Modo Offline",
-                        subtitle = "Auto-sync real",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    AuthFeaturePill(
-                        icon = Icons.Rounded.CloudSync,
-                        title = "Tiempo Real",
-                        subtitle = "Firestore seguro",
-                        modifier = Modifier.weight(1f)
-                    )
-                    AuthFeaturePill(
-                        icon = Icons.Rounded.AutoAwesome,
-                        title = "IA Gemini",
-                        subtitle = "Foto, voz y chat",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
 
-                Spacer(modifier = Modifier.height(28.dp))
-
-                if (errorMessage != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(12.dp),
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Correo electrónico") },
+                        leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 12.dp)
-                    ) {
-                        Text(
-                            text = errorMessage!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
+                            .testTag("auth_email_field"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
 
-                // Mandatory interactive Google Sign-In button using GetSignInWithGoogleOption
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                            }
-                        )
-                    },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = FiberCyan,
-                        contentColor = SlateNight950
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("google_sign_in_button")
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = SlateNight950,
-                            strokeWidth = 2.5.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Conectando…",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Login,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.sign_in_with_google),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Tus proyectos FTTH se sincronizan de forma privada con tu cuenta y permanecen disponibles offline.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AuthFeaturePill(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.border(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
-            RoundedCornerShape(14.dp)
-        ),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = FiberCyan,
-                modifier = Modifier.size(20.dp)
-            )
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
+                    OutlinedTextField(
