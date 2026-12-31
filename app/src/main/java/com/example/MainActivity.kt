@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.isFirebaseConfigured
 import com.example.firebase.configureAppCheck
 import com.example.ui.screens.*
 import com.example.ui.theme.FibermapsTheme
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // STEP 1: Mandatory App Check configuration with launch intent BEFORE Compose / ViewModels / Firebase
+        // STEP 1: Safe App Check initialization (won't crash if google-services.json is missing)
         configureAppCheck(this, intent)
 
         // STEP 2: Full-bleed edge-to-edge layout
@@ -55,27 +56,61 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun FibermapsRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseReady = remember { isFirebaseConfigured(context) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    var activeUid by remember {
+        mutableStateOf(
+            if (firebaseReady) {
+                try { Firebase.auth.currentUser?.uid } catch (_: Exception) { null }
+            } else {
+                null
+            }
+        )
     }
 
-    if (currentUser == null) {
+    if (firebaseReady) {
+        DisposableEffect(Unit) {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                val fbUid = auth.currentUser?.uid
+                if (fbUid != null) {
+                    activeUid = fbUid
+                } else if (activeUid != "local_field_user") {
+                    activeUid = null
+                }
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        }
+    }
+
+    if (activeUid == null) {
         FibermapsTheme(darkTheme = true) {
-            AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+            AuthScreen(
+                firebaseAvailable = firebaseReady,
+                onAuthSuccess = {
+                    activeUid = try {
+                        Firebase.auth.currentUser?.uid ?: "local_field_user"
+                    } catch (_: Exception) {
+                        "local_field_user"
+                    }
+                },
+                onLocalOfflineMode = {
+                    activeUid = "local_field_user"
+                }
+            )
         }
     } else {
-        val uid = currentUser!!.uid
-        // Key by uid so account switch or sign-out disposes previous ViewModels and Firestore listeners cleanly
+        val uid = activeUid!!
         key(uid) {
             AuthenticatedShell(
                 uid = uid,
-                onSignedOut = { currentUser = null }
+                onSignedOut = {
+                    if (firebaseReady) {
+                        try { Firebase.auth.signOut() } catch (_: Exception) {}
+                    }
+                    activeUid = null
+                }
             )
         }
     }
@@ -99,7 +134,6 @@ private fun AuthenticatedShell(
     var currentTab by remember { mutableStateOf(AppTab.MAP) }
     var networkSubTab by remember { mutableIntStateOf(0) }
 
-    // Return to Map tab on system back press from secondary tabs
     BackHandler(enabled = currentTab != AppTab.MAP) {
         currentTab = AppTab.MAP
     }
@@ -125,7 +159,9 @@ private fun AuthenticatedShell(
             if (useNavRail) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavigationRail(
-                        modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+                        modifier = Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)
+                        )
                     ) {
                         Spacer(Modifier.height(12.dp))
                         AppTab.entries.forEach { tab ->
@@ -221,48 +257,3 @@ private fun TabIconWithBadge(tab: AppTab, pendingWrites: Int, effectiveOffline: 
         }
     } else {
         Icon(tab.icon, contentDescription = tab.label)
-    }
-}
-
-@Composable
-private fun TabContent(
-    currentTab: AppTab,
-    networkSubTab: Int,
-    uiState: com.example.viewmodel.FibermapsUiState,
-    mainViewModel: FibermapsViewModel,
-    aiViewModel: GeminiAiViewModel,
-    onSwitchTab: (AppTab) -> Unit,
-    onOpenSpliceMatrix: (String) -> Unit,
-    onSignedOut: () -> Unit
-) {
-    when (currentTab) {
-        AppTab.MAP -> MapScreen(
-            uiState = uiState,
-            viewModel = mainViewModel,
-            onOpenSpliceMatrix = onOpenSpliceMatrix,
-            onNavigateToSync = { onSwitchTab(AppTab.SYNC) }
-        )
-        AppTab.NETWORK -> NetworkScreen(
-            uiState = uiState,
-            viewModel = mainViewModel,
-            initialSubTab = networkSubTab,
-            onJumpToMapNode = { nodeId ->
-                mainViewModel.selectNode(nodeId)
-                onSwitchTab(AppTab.MAP)
-            }
-        )
-        AppTab.AI -> GeminiAiScreen(
-            aiViewModel = aiViewModel,
-            networkContext = uiState.buildNetworkAiContext(),
-            isOffline = uiState.effectiveOffline,
-            onCreateTicketFromText = { title, cat, prio, code, desc ->
-                mainViewModel.createTicket(title, cat, prio, code, desc)
-            }
-        )
-        AppTab.SYNC -> SyncProfileScreen(
-            uiState = uiState,
-            viewModel = mainViewModel,
-            onSignedOut = onSignedOut
-        )
-    }
-}
