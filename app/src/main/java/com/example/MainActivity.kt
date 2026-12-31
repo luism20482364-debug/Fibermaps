@@ -257,3 +257,62 @@ private fun TabIconWithBadge(tab: AppTab, pendingWrites: Int, effectiveOffline: 
         }
     } else {
         Icon(tab.icon, contentDescription = tab.label)
+@Composable
+private fun TabIconWithBadge(tab: AppTab, pendingWrites: Int, effectiveOffline: Boolean) {
+    if (tab == AppTab.SYNC && (pendingWrites > 0 || effectiveOffline)) {
+        BadgedBox(
+            badge = {
+                Badge(containerColor = OpticalAmber) {
+                    if (pendingWrites > 0) Text("$pendingWrites")
+                }
+            }
+        ) {
+            Icon(tab.icon, contentDescription = tab.label)
+        }
+    } else {
+        Icon(tab.icon, contentDescription = tab.label)
+    }
+}
+
+@Composable
+private fun TabContent(
+    currentTab: AppTab,
+    networkSubTab: Int,
+    uiState: com.example.viewmodel.FibermapsUiState,
+    mainViewModel: FibermapsViewModel,
+    aiViewModel: GeminiAiViewModel,
+    onSwitchTab: (AppTab) -> Unit,
+    onOpenSpliceMatrix: (String) -> Unit,
+    onSignedOut: () -> Unit
+) {
+    when (currentTab) {
+        AppTab.MAP -> MapScreen(
+            uiState = uiState,
+            viewModel = mainViewModel,
+            onOpenSpliceMatrix = onOpenSpliceMatrix,
+            onNavigateToSync = { onSwitchTab(AppTab.SYNC) }
+        )
+        AppTab.NETWORK -> NetworkScreen(
+            uiState = uiState,
+            viewModel = mainViewModel,
+            initialSubTab = networkSubTab,
+            onJumpToMapNode = { nodeId ->
+                mainViewModel.selectNode(nodeId)
+                onSwitchTab(AppTab.MAP)
+            }
+        )
+        AppTab.AI -> GeminiAiScreen(
+            aiViewModel = aiViewModel,
+            networkContext = uiState.buildNetworkAiContext(),
+            isOffline = uiState.effectiveOffline,
+            onCreateTicketFromText = { title, cat, prio, code, desc ->
+                mainViewModel.createTicket(title, cat, prio, code, desc)
+            }
+        )
+        AppTab.SYNC -> SyncProfileScreen(
+            uiState = uiState,
+            viewModel = mainViewModel,
+            onSignedOut = onSignedOut
+        )
+    }
+}
