@@ -41,13 +41,8 @@ enum class AppTab(val label: String, val icon: ImageVector) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // STEP 1: Safe App Check initialization (won't crash if google-services.json is missing)
         configureAppCheck(this, intent)
-
-        // STEP 2: Full-bleed edge-to-edge layout
         enableEdgeToEdge()
-
         setContent {
             FibermapsRoot()
         }
@@ -115,7 +110,6 @@ private fun FibermapsRoot() {
         }
     }
 }
-
 @Composable
 private fun AuthenticatedShell(
     uid: String,
@@ -204,9 +198,7 @@ private fun AuthenticatedShell(
                     snackbarHost = { SnackbarHost(snackbarHostState) },
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
-                        NavigationBar(
-                            windowInsets = WindowInsets.navigationBars
-                        ) {
+                        NavigationBar(windowInsets = WindowInsets.navigationBars) {
                             AppTab.entries.forEach { tab ->
                                 NavigationBarItem(
                                     selected = currentTab == tab,
@@ -243,20 +235,6 @@ private fun AuthenticatedShell(
     }
 }
 
-@Composable
-private fun TabIconWithBadge(tab: AppTab, pendingWrites: Int, effectiveOffline: Boolean) {
-    if (tab == AppTab.SYNC && (pendingWrites > 0 || effectiveOffline)) {
-        BadgedBox(
-            badge = {
-                Badge(containerColor = OpticalAmber) {
-                    if (pendingWrites > 0) Text("$pendingWrites")
-                }
-            }
-        ) {
-            Icon(tab.icon, contentDescription = tab.label)
-        }
-    } else {
-        Icon(tab.icon, contentDescription = tab.label)
 @Composable
 private fun TabIconWithBadge(tab: AppTab, pendingWrites: Int, effectiveOffline: Boolean) {
     if (tab == AppTab.SYNC && (pendingWrites > 0 || effectiveOffline)) {
