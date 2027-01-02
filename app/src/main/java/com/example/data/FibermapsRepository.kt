@@ -178,7 +178,6 @@ class FibermapsRepository(context: Context) {
         val ref = db.collection("projects").document(projectId)
         if (isOffline) ref.delete() else ref.delete().await()
     }
-
     // --- Nodes ---
 
     fun observeNodes(projectId: String): Flow<SyncedCollection<FiberNode>> {
@@ -239,6 +238,14 @@ class FibermapsRepository(context: Context) {
     }
 
     suspend fun deleteNode(nodeId: String, isOffline: Boolean = false): Result<Unit> = runCatching {
+        if (!isCloudSessionActive() || db == null) {
+            localNodes.update { it.filterNot { n -> n.id == nodeId } }
+            return@runCatching
+        }
+        val ref = db.collection("nodes").document(nodeId)
+        if (isOffline) ref.delete() else ref.delete().await()
+    }
+
     // --- Cables ---
 
     fun observeCables(projectId: String): Flow<SyncedCollection<FiberCable>> {
@@ -306,7 +313,6 @@ class FibermapsRepository(context: Context) {
         val ref = db.collection("cables").document(cableId)
         if (isOffline) ref.delete() else ref.delete().await()
     }
-
     // --- Splices ---
 
     fun observeSplices(projectId: String): Flow<SyncedCollection<FiberSplice>> {
@@ -449,7 +455,7 @@ class FibermapsRepository(context: Context) {
         val project = FiberProject(
             id = pid, userId = uid, name = "Sector Norte - Red FTTH GPON",
             city = "Santa Teresa del Tuy",
-                        description = "Despliegue troncal 48H + distribución 12H con cajas CTO 1:16",
+            description = "Despliegue troncal 48H + distribución 12H con cajas CTO 1:16",
             centerLat = centerLat, centerLng = centerLng, createdAt = now, updatedAt = now
         )
 
@@ -472,6 +478,7 @@ class FibermapsRepository(context: Context) {
             FiberNode(id = cli1Id, userId = uid, projectId = pid, code = "ONT-8421", name = "Abonado Residencial 300M", nodeType = NodeType.CLIENT.name, status = ElementStatus.ACTIVE.name, lat = centerLat + 0.0026, lng = centerLng + 0.0025, totalPorts = 1, usedPorts = 1, splitterRatio = "NONE", powerDbm = -17.9, notes = "Calle Roble #52 | Puerto 4 CTO-101"),
             FiberNode(id = cli2Id, userId = uid, projectId = pid, code = "ONT-9104", name = "Empresa Textil Express", nodeType = NodeType.CLIENT.name, status = ElementStatus.FAULT.name, lat = centerLat - 0.0017, lng = centerLng + 0.0024, totalPorts = 1, usedPorts = 1, splitterRatio = "NONE", powerDbm = -36.0, notes = "Av. Sur #94 | Sin señal óptica (LOS rojo)")
         )
+
         val cables = listOf(
             FiberCable(id = UUID.randomUUID().toString(), userId = uid, projectId = pid, code = "TRK-01", name = "OLT-01 → CEO-01", cableType = CableType.FEEDER.name, status = ElementStatus.ACTIVE.name, fromNodeId = oltId, toNodeId = ceo1Id, fiberCount = 48, lengthMeters = 215.0, reserveMeters = 25.0, attenuationDbPerKm = 0.25, notes = "ADSS Span 100m - Tubo 1 Azul"),
             FiberCable(id = UUID.randomUUID().toString(), userId = uid, projectId = pid, code = "DST-01", name = "CEO-01 → CTO-101", cableType = CableType.DISTRIBUTION.name, status = ElementStatus.ACTIVE.name, fromNodeId = ceo1Id, toNodeId = cto1Id, fiberCount = 12, lengthMeters = 148.0, reserveMeters = 15.0, attenuationDbPerKm = 0.35, notes = "Hilo 1 Azul fusionado en Bandeja 1"),
@@ -510,5 +517,4 @@ class FibermapsRepository(context: Context) {
 
         pid
     }
-}
 }
