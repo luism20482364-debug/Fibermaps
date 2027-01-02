@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
@@ -17,8 +18,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
+import java.util.Date
 import java.util.UUID
-
 
 fun isFirebaseConfigured(context: Context): Boolean {
     return try {
@@ -101,7 +102,10 @@ class FibermapsRepository(context: Context) {
     fun observeProjects(): Flow<SyncedCollection<FiberProject>> {
         if (!isCloudSessionActive()) {
             return localProjects.map { list ->
-                SyncedCollection(items = list.sortedByDescending { it.updatedAt }, fromCache = true)
+                SyncedCollection(
+                    items = list.sortedByDescending { it.updatedAt?.toDate()?.time ?: 0L },
+                    fromCache = true
+                )
             }
         }
         return callbackFlow {
@@ -112,7 +116,7 @@ class FibermapsRepository(context: Context) {
                 return@callbackFlow
             }
             val registration: ListenerRegistration = db.collection("projects")
-                .whereEqualTo("ownerId", uid)
+                .whereEqualTo("userId", uid)
                 .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                     if (error != null) {
                         close(error)
@@ -124,7 +128,7 @@ class FibermapsRepository(context: Context) {
                             val item = doc.toObject(FiberProject::class.java)?.copy(id = doc.id)
                             if (item != null && doc.metadata.hasPendingWrites()) pending.add(doc.id)
                             item
-                        }.sortedByDescending { it.updatedAt }
+                        }.sortedByDescending { it.updatedAt?.toDate()?.time ?: 0L }
                         trySend(SyncedCollection(list, pending, snapshot.metadata.isFromCache))
                     }
                 }
@@ -141,11 +145,11 @@ class FibermapsRepository(context: Context) {
         isOffline: Boolean = false
     ): Result<String> = runCatching {
         val uid = currentUid()
-        val now = System.currentTimeMillis()
+        val now = Timestamp.now()
         if (!isCloudSessionActive() || db == null) {
             val newId = UUID.randomUUID().toString()
             val project = FiberProject(
-                id = newId, ownerId = uid, name = name.trim(), city = city.trim(),
+                id = newId, userId = uid, name = name.trim(), city = city.trim(),
                 description = description.trim(), centerLat = centerLat, centerLng = centerLng,
                 createdAt = now, updatedAt = now
             )
@@ -154,7 +158,7 @@ class FibermapsRepository(context: Context) {
         }
         val docRef = db.collection("projects").document()
         val project = FiberProject(
-            id = docRef.id, ownerId = uid, name = name.trim(), city = city.trim(),
+            id = docRef.id, userId = uid, name = name.trim(), city = city.trim(),
             description = description.trim(), centerLat = centerLat, centerLng = centerLng,
             createdAt = now, updatedAt = now
         )
@@ -191,7 +195,7 @@ class FibermapsRepository(context: Context) {
                 return@callbackFlow
             }
             val reg = db.collection("nodes")
-                .whereEqualTo("ownerId", uid)
+                .whereEqualTo("userId", uid)
                 .whereEqualTo("projectId", projectId)
                 .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                     if (error != null) { close(error); return@addSnapshotListener }
@@ -213,19 +217,19 @@ class FibermapsRepository(context: Context) {
         val uid = currentUid()
         if (!isCloudSessionActive() || db == null) {
             val newId = node.id.ifBlank { UUID.randomUUID().toString() }
-            val payload = node.copy(id = newId, ownerId = uid, updatedAt = System.currentTimeMillis())
+            val payload = node.copy(id = newId, userId = uid, updatedAt = Timestamp.now())
             localNodes.update { it + payload }
             return@runCatching newId
         }
         val docRef = db.collection("nodes").document()
-        val payload = node.copy(id = docRef.id, ownerId = uid, updatedAt = System.currentTimeMillis())
+        val payload = node.copy(id = docRef.id, userId = uid, updatedAt = Timestamp.now())
         if (isOffline) docRef.set(payload) else docRef.set(payload).await()
         docRef.id
     }
 
     suspend fun updateNode(node: FiberNode, isOffline: Boolean = false): Result<Unit> = runCatching {
         val uid = currentUid()
-        val payload = node.copy(ownerId = uid, updatedAt = System.currentTimeMillis())
+        val payload = node.copy(userId = uid, updatedAt = Timestamp.now())
         if (!isCloudSessionActive() || db == null) {
             localNodes.update { list -> list.map { if (it.id == node.id) payload else it } }
             return@runCatching
@@ -235,3 +239,4 @@ class FibermapsRepository(context: Context) {
     }
 
     suspend fun deleteNode(nodeId: String, isOffline: Boolean = false): Result<Unit> = runCatching {
+        if (!isCloudSessionActive() || db == null) {
