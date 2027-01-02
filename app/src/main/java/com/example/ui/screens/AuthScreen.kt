@@ -23,7 +23,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.EmeraldOk
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
@@ -93,7 +92,7 @@ fun AuthScreen(
                 modifier = Modifier
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), EmeraldOk))),
+                    .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), Color(0xFF10B981)))),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -124,7 +123,7 @@ fun AuthScreen(
             Button(
                 onClick = onLocalOfflineMode,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = EmeraldOk,
+                    containerColor = Color(0xFF10B981),
                     contentColor = Color(0xFF041016)
                 ),
                 modifier = Modifier
