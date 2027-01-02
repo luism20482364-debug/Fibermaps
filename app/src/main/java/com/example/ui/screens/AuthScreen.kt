@@ -23,7 +23,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.CyanLaser
 import com.example.ui.theme.EmeraldOk
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -94,7 +93,7 @@ fun AuthScreen(
                 modifier = Modifier
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(CyanLaser, EmeraldOk))),
+                    .background(Brush.linearGradient(listOf(Color(0xFF06B6D4), EmeraldOk))),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -141,7 +140,6 @@ fun AuthScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
             }
-
             Spacer(Modifier.height(16.dp))
 
             Card(
@@ -237,3 +235,52 @@ fun AuthScreen(
                     OutlinedButton(
                         onClick = { handleGoogleSignIn() },
                         enabled = !isLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("auth_google_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountCircle,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Continuar con Google", fontWeight = FontWeight.SemiBold)
+                    }
+
+                    TextButton(
+                        onClick = {
+                            isSignUp = !isSignUp
+                            errorMessage = null
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    ) {
+                        Text(
+                            text = if (isSignUp) "¿Ya tienes cuenta? Inicia sesión"
+                            else "¿No tienes cuenta? Regístrate gratis"
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun mapFirebaseAuthError(e: Exception): String {
+    val msg = e.localizedMessage.orEmpty()
+    return when {
+        msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+            msg.contains("wrong-password", ignoreCase = true) ||
+            msg.contains("user-not-found", ignoreCase = true) ->
+            "Correo o contraseña incorrectos."
+        msg.contains("email-already-in-use", ignoreCase = true) ->
+            "Este correo ya está registrado. Inicia sesión."
+        msg.contains("weak-password", ignoreCase = true) ->
+            "La contraseña debe tener al menos 6 caracteres."
+        msg.contains("network", ignoreCase = true) ->
+            "Sin conexión a internet para autenticar."
+        else -> msg.ifBlank { "No se pudo autenticar. Verifica tus datos." }
+    }
+}
