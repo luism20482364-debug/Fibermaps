@@ -19,11 +19,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
-data class SyncedCollection<T>(
-    val items: List<T> = emptyList(),
-    val pendingIds: Set<String> = emptySet(),
-    val fromCache: Boolean = false
-)
 
 fun isFirebaseConfigured(context: Context): Boolean {
     return try {
