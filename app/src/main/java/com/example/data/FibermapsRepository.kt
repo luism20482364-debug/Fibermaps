@@ -50,7 +50,7 @@ class FibermapsRepository(context: Context) {
                     val settings = FirebaseFirestoreSettings.Builder()
                         .setLocalCacheSettings(
                             PersistentCacheSettings.newBuilder()
-                                .setSizeBytes(FirebaseFirestoreSettings.DEFAULT_CACHE_SIZE_BYTES)
+                                .setSizeBytes(100L * 1024L * 1024L)
                                 .build()
                         )
                         .build()
