@@ -1,9 +1,5 @@
 package com.example.ui.screens
 
-import android.annotation.SuppressLint
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,28 +23,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.ui.theme.CyanLaser
 import com.example.ui.theme.EmeraldOk
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
-import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-@SuppressLint("DiscouragedApi")
 @Composable
 fun AuthScreen(
     firebaseAvailable: Boolean = true,
     onAuthSuccess: () -> Unit,
     onLocalOfflineMode: () -> Unit = {}
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var isSignUp by remember { mutableStateOf(false) }
@@ -58,11 +44,6 @@ fun AuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    val webClientId = remember(context) {
-        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-        if (resId != 0) context.getString(resId) else ""
-    }
 
     fun handleEmailAuth() {
         if (!firebaseAvailable) {
@@ -93,56 +74,7 @@ fun AuthScreen(
     }
 
     fun handleGoogleSignIn() {
-        if (!firebaseAvailable) {
-            errorMessage = "Firebase no está configurado en este APK. Usa el botón 'Entrar en Modo Local / Campo'."
-            return
-        }
-        val activity = context.findActivity()
-        if (activity == null) {
-            errorMessage = "No se pudo obtener la ventana activa para iniciar sesión."
-            return
-        }
-        if (webClientId.isBlank() || webClientId.contains("REPLACE_WITH")) {
-            errorMessage = "Falta configurar default_web_client_id en Firebase para Google Sign-In."
-            return
-        }
-        isLoading = true
-        errorMessage = null
-        scope.launch {
-            try {
-                val credentialManager = CredentialManager.create(activity)
-                val googleIdOption = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(webClientId)
-                    .setAutoSelectEnabled(false)
-                    .build()
-
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleIdOption)
-                    .build()
-
-                val result = credentialManager.getCredential(
-                    request = request,
-                    context = activity
-                )
-                val credential = result.credential
-                if (credential is CustomCredential &&
-                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) {
-                    val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
-                    val firebaseCred = GoogleAuthProvider.getCredential(googleToken.idToken, null)
-                    Firebase.auth.signInWithCredential(firebaseCred).await()
-                    onAuthSuccess()
-                } else {
-                    errorMessage = "Credencial de Google no reconocida."
-                }
-            } catch (_: GetCredentialCancellationException) {
-            } catch (e: Exception) {
-                errorMessage = "Error con Google Sign-In: ${e.localizedMessage ?: "Intenta con correo."}"
-            } finally {
-                isLoading = false
-            }
-        }
+        errorMessage = "Usa 'Entrar en Modo Local / Campo' o inicia sesión con Correo y Contraseña."
     }
 
     Surface(
@@ -243,3 +175,65 @@ fun AuthScreen(
                     )
 
                     OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Contraseña") },
+                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = null
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auth_password_field"),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    if (errorMessage != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMessage!!,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { handleEmailAuth() },
+                        enabled = !isLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("auth_submit_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text(
+                                text = if (isSignUp) "Registrarme" else "Entrar a Fibermaps",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { handleGoogleSignIn() },
+                        enabled = !isLoading,
